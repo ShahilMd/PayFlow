@@ -1,24 +1,22 @@
+import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
-import assert from 'node:assert/strict';
 
-import pool from '../../infrastructure/database/pool.js';
-import { registerUser } from './auth.service.js';
+import { pool } from '../../src/database/index.js';
+import { registerUser } from '../../src/modules/auth/auth.service.js';
 
 const TEST_EMAIL_PREFIX = 'rollback-test-';
+const TEST_EMAIL_PATTERN = `${TEST_EMAIL_PREFIX}%`;
 
-before(async () => {
-  // Remove leftovers from an earlier interrupted test run.
+async function deleteTestData(): Promise<void> {
   await pool.query(
     `
       DELETE FROM wallets
       WHERE user_id IN (
-        SELECT id
-        FROM users
-        WHERE email LIKE $1
+        SELECT id FROM users WHERE email LIKE $1
       )
     `,
-    [`${TEST_EMAIL_PREFIX}%`],
+    [TEST_EMAIL_PATTERN],
   );
 
   await pool.query(
@@ -26,11 +24,15 @@ before(async () => {
       DELETE FROM users
       WHERE email LIKE $1
     `,
-    [`${TEST_EMAIL_PREFIX}%`],
+    [TEST_EMAIL_PATTERN],
   );
+}
 
-  // This function deliberately fails wallet creation
-  // for our test users, after the user insert has happened.
+before(async () => {
+  // Remove leftovers from an earlier interrupted test run.
+  await deleteTestData();
+
+  // Deliberately fail wallet creation for test users, after the user insert happened.
   await pool.query(`
     CREATE OR REPLACE FUNCTION fail_test_wallet_insert()
     RETURNS TRIGGER AS $$
@@ -68,26 +70,7 @@ after(async () => {
     DROP FUNCTION IF EXISTS fail_test_wallet_insert();
   `);
 
-  await pool.query(
-    `
-      DELETE FROM wallets
-      WHERE user_id IN (
-        SELECT id
-        FROM users
-        WHERE email LIKE $1
-      )
-    `,
-    [`${TEST_EMAIL_PREFIX}%`],
-  );
-
-  await pool.query(
-    `
-      DELETE FROM users
-      WHERE email LIKE $1
-    `,
-    [`${TEST_EMAIL_PREFIX}%`],
-  );
-
+  await deleteTestData();
   await pool.end();
 });
 
@@ -101,7 +84,7 @@ test('rolls back user creation when wallet creation fails', async () => {
     }),
   );
 
-  const result = await pool.query(
+  const userResult = await pool.query(
     `
       SELECT id, email
       FROM users
@@ -110,11 +93,7 @@ test('rolls back user creation when wallet creation fails', async () => {
     [email],
   );
 
-  assert.equal(
-    result.rowCount,
-    0,
-    'User should not exist after wallet creation fails',
-  );
+  assert.equal(userResult.rowCount, 0, 'User should not exist after wallet creation fails');
 
   const walletResult = await pool.query(
     `
@@ -126,9 +105,5 @@ test('rolls back user creation when wallet creation fails', async () => {
     [email],
   );
 
-  assert.equal(
-    walletResult.rowCount,
-    0,
-    'Wallet should not exist after failed registration',
-  );
+  assert.equal(walletResult.rowCount, 0, 'Wallet should not exist after failed registration');
 });
