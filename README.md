@@ -1,0 +1,197 @@
+# PayFlow
+
+A simplified payment platform: users own a wallet, transfer money, make payments, receive
+refunds, and view transaction history. The project is built as a production-shaped Express +
+PostgreSQL API so each layer can be understood and extended independently.
+
+## Stack
+
+| Concern    | Choice                                   |
+| ---------- | ---------------------------------------- |
+| Runtime    | Node.js (ESM) + TypeScript               |
+| HTTP       | Express 5                                |
+| Database   | PostgreSQL (`pg` pool + transactions)    |
+| Validation | Zod                                      |
+| Auth       | Argon2id password hashing + JWT (`jose`) |
+| Logging    | Pino + pino-http                         |
+| Security   | Helmet, CORS, JSON body limit            |
+| Quality    | ESLint, Prettier, TypeScript strict mode |
+
+## Getting started
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Create your environment file
+cp .env.example .env
+# JWT_SECRET must be at least 32 characters: openssl rand -hex 32
+
+# 3. Start PostgreSQL (creates payflow and payflow_test)
+docker compose up -d
+# If the data volume already existed, create the test database once:
+# docker compose exec postgres createdb -U postgres payflow_test
+
+# 4. Apply migrations
+npm run db:migrate
+
+# 5. Start the dev server
+npm run dev
+```
+
+The API is served at `http://localhost:3000/api/v1` by default.
+
+## Scripts
+
+| Script                 | Purpose                                           |
+| ---------------------- | ------------------------------------------------- |
+| `npm run dev`          | Start the API with hot reload                     |
+| `npm run build`        | Compile `src/` to `dist/`                         |
+| `npm start`            | Run the compiled build                            |
+| `npm run typecheck`    | Type-check `src/`, `tests/`, and `scripts/`       |
+| `npm run lint`         | Lint the whole repo                               |
+| `npm run lint:fix`     | Lint and apply safe fixes                         |
+| `npm run format`       | Format the whole repo with Prettier               |
+| `npm run format:check` | Verify formatting without changing files          |
+| `npm run check`        | Format check + lint + typecheck (use before push) |
+| `npm test`             | Run integration tests against `TEST_DATABASE_URL` |
+| `npm run db:migrate`   | Apply pending SQL migrations                      |
+
+`npm test` sets `NODE_ENV=test`, so the pool connects to `TEST_DATABASE_URL`.
+
+## Project structure
+
+```text
+.
+├── migrations/                 # Ordered, checksummed SQL migrations
+├── scripts/
+│   └── migrate.ts              # Migration runner (safe to re-run)
+├── tests/
+│   └── integration/            # Tests that need a real PostgreSQL database
+├── docker/
+│   └── postgres/init/          # One-time test database creation
+└── src/
+    ├── app.ts                  # Express composition: middleware + routes
+    ├── server.ts               # Process lifecycle: listen, signals, shutdown
+    ├── config/
+    │   ├── env.ts              # Fail-fast environment validation
+    │   └── logger.ts           # Pino instance, redaction, dev transport
+    ├── database/
+    │   ├── index.ts            # Public surface of the database layer
+    │   ├── pool.ts             # Connection pool
+    │   ├── connection.ts       # Startup verification + shutdown close
+    │   ├── query.ts            # Logged one-off queries
+    │   ├── transaction.ts      # BEGIN/COMMIT/ROLLBACK with retries
+    │   └── errors.ts           # PostgreSQL error guards
+    ├── errors/
+    │   └── index.ts            # AppError taxonomy (status code lives here)
+    ├── middleware/
+    │   ├── error-handler.ts    # One response envelope for every failure
+    │   ├── not-found.ts        # Unknown route → 404 error
+    │   ├── request-logger.ts   # Request logs + correlation IDs
+    │   └── validate.ts         # Zod body validation middleware
+    ├── modules/
+    │   ├── auth/               # Routes → controller → service → database
+    │   │   ├── auth.routes.ts
+    │   │   ├── auth.controller.ts
+    │   │   ├── auth.schema.ts
+    │   │   ├── auth.service.ts
+    │   │   └── auth.token.ts
+    │   └── health/
+    │       └── health.routes.ts
+    └── types/
+        └── api.ts              # Success/error response envelopes
+```
+
+### How a request flows
+
+1. **Middleware** (`requestLogger`, `helmet`, `cors`, JSON parsing) runs.
+2. **Route** selects a module and runs `validateBody` when there is input.
+3. **Controller** stays thin: it calls one service function and shapes the response.
+4. **Service** owns business rules and database access.
+5. **Database layer** provides pooled queries and transactions.
+6. **Error handler** turns any thrown error into the standard error envelope.
+
+This keeps HTTP concerns out of services and SQL out of controllers.
+
+## API
+
+Base path: `{BASE_URL}/{API_VERSION}` (default `/api/v1`).
+
+| Method | Path             | Body                      | Description                         |
+| ------ | ---------------- | ------------------------- | ----------------------------------- |
+| GET    | `/health`        | –                         | Liveness check                      |
+| POST   | `/auth/register` | `{ "email", "password" }` | Create a user and wallet atomically |
+| POST   | `/auth/login`    | `{ "email", "password" }` | Verify credentials, return a JWT    |
+
+### Success envelope
+
+```json
+{
+  "success": true,
+  "statusCode": 201,
+  "message": "User registered successfully",
+  "data": {
+    "userId": "…",
+    "email": "user@example.com",
+    "walletId": "…",
+    "currency": "INR"
+  }
+}
+```
+
+### Error envelope
+
+```json
+{
+  "success": false,
+  "statusCode": 400,
+  "message": "Validation failed",
+  "errors": [{ "field": "password", "message": "Password must be at least 12 characters" }]
+}
+```
+
+- `errors` appears only for validation failures.
+- `stack` appears only when `NODE_ENV` is not `production`.
+- Every response includes `X-Request-Id`; include it when reporting a problem.
+
+### Error taxonomy
+
+| Class                         | Status |
+| ----------------------------- | ------ |
+| `ValidationError`             | 400    |
+| `AuthenticationError`         | 401    |
+| `InvalidCredentialsError`     | 401    |
+| `AuthorizationError`          | 403    |
+| `NotFoundError`               | 404    |
+| `ConflictError`               | 409    |
+| `EmailAlreadyRegisteredError` | 409    |
+| `TooManyRequestsError`        | 429    |
+| `InternalServerError`         | 500    |
+
+## Database and migrations
+
+- Migrations live in `migrations/` and run in filename order.
+- Applied migrations are recorded in `schema_migrations` with a SHA-256 checksum.
+- Re-running `npm run db:migrate` is safe; changed applied migrations fail fast.
+- Multi-statement writes use `withTransaction`, which rolls back on failure and can retry
+  serialization failures/deadlocks when `maxRetries` is set.
+
+## Conventions
+
+- **Named exports** everywhere; default exports are avoided.
+- **kebab-case** file names, one responsibility per file.
+- **Layering**: `routes → controller → service → database`; controllers do not run SQL.
+- **Validation at the edge** with Zod middleware; services trust their input types.
+- **Errors are thrown, not formatted** in services; the error handler formats them.
+- **Async controllers** rely on Express 5 forwarding rejected promises to the error handler.
+- **Formatting** is enforced by Prettier; **correctness** by TypeScript strict mode and ESLint.
+
+## Roadmap
+
+- [x] Register with atomic user + wallet creation
+- [x] Login with JWT access tokens
+- [ ] Authentication middleware for protected routes
+- [ ] Wallet balance and transaction history
+- [ ] Transfers with idempotency keys
+- [ ] Payments and refunds
