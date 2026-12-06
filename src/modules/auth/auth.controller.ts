@@ -1,47 +1,38 @@
-import type { Request, Response, NextFunction } from 'express';
+import type { Request, Response } from 'express';
 
-import { registerSchema } from './auth.schema.js';
-import {
-  registerUser
-} from './auth.service.js';
-import { EmailAlreadyRegisteredError } from '../../infrastructure/errors/index.js';
+import type { ApiSuccessResponse } from '../../types/api.js';
+import type { LoginInput, RegisterInput } from './auth.schema.js';
+import { loginUser, registerUser, type LoginResult, type RegisterResult } from './auth.service.js';
 
-export const registerController = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): Promise<void> => {
-  try {
-    const validation = registerSchema.safeParse(req.body);
+type RegisterRequest = Request<Record<string, string>, unknown, RegisterInput>;
+type LoginRequest = Request<Record<string, string>, unknown, LoginInput>;
 
-    if (!validation.success) {
-      res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: validation.error.issues.map((issue) => ({
-          field: issue.path.join('.'),
-          message: issue.message,
-        })),
-      });
-      return;
-    }
+export async function registerController(
+  req: RegisterRequest,
+  res: Response<ApiSuccessResponse<RegisterResult>>,
+): Promise<void> {
+  // req.body is validated and normalized by validateBody(registerSchema).
+  const result = await registerUser(req.body);
 
-    const result = await registerUser(validation.data);
+  res.status(201).json({
+    success: true,
+    statusCode: 201,
+    message: 'User registered successfully',
+    data: result,
+  });
+}
 
-    res.status(201).json({
-      success: true,
-      message: 'User registered successfully',
-      data: result,
-    });
-  } catch (error) {
-    if (error instanceof EmailAlreadyRegisteredError) {
-      res.status(409).json({
-        success: false,
-        message: error.message,
-      });
-      return;
-    }
+export async function loginController(
+  req: LoginRequest,
+  res: Response<ApiSuccessResponse<LoginResult>>,
+): Promise<void> {
+  // req.body is validated and normalized by validateBody(loginSchema).
+  const result = await loginUser(req.body);
 
-    next(error);
-  }
-};
+  res.status(200).json({
+    success: true,
+    statusCode: 200,
+    message: 'Login successful',
+    data: result,
+  });
+}

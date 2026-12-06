@@ -1,11 +1,10 @@
-
-import { readdir, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import pool from '../src/infrastructure/database/pool.js';
-import logger from '../src/infrastructure/config/logger.js';
+import { logger } from '../src/config/logger.js';
+import { pool } from '../src/database/index.js';
 
 interface Migration {
   name: string;
@@ -18,27 +17,22 @@ interface AppliedMigration {
   checksum: string;
 }
 
-const MIGRATIONS_DIR = fileURLToPath(
-  new URL('../migrations/', import.meta.url),
-);
+const MIGRATIONS_DIRECTORY = fileURLToPath(new URL('../migrations/', import.meta.url));
+const MIGRATION_FILE_EXTENSION = '.sql';
 
-const calculateChecksum = (content: string): string => {
-  return createHash('sha256')
-    .update(content)
-    .digest('hex');
-};
+function calculateChecksum(contents: string): string {
+  return createHash('sha256').update(contents).digest('hex');
+}
 
-const loadMigrations = async (): Promise<Migration[]> => {
-  const files = await readdir(MIGRATIONS_DIR);
+async function loadMigrations(): Promise<Migration[]> {
+  const files = await readdir(MIGRATIONS_DIRECTORY);
 
-  const migrationFiles = files
-    .filter((file) => file.endsWith('.sql'))
-    .sort();
+  const migrationFiles = files.filter((file) => file.endsWith(MIGRATION_FILE_EXTENSION)).sort();
 
   const migrations: Migration[] = [];
 
   for (const file of migrationFiles) {
-    const filePath = resolve(MIGRATIONS_DIR, file);
+    const filePath = resolve(MIGRATIONS_DIRECTORY, file);
     const sql = await readFile(filePath, 'utf-8');
 
     migrations.push({
@@ -49,9 +43,9 @@ const loadMigrations = async (): Promise<Migration[]> => {
   }
 
   return migrations;
-};
+}
 
-const createMigrationTable = async (): Promise<void> => {
+async function createMigrationsTable(): Promise<void> {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       id BIGSERIAL PRIMARY KEY,
@@ -60,28 +54,18 @@ const createMigrationTable = async (): Promise<void> => {
       applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
   `);
-};
+}
 
-const getAppliedMigrations = async (): Promise<
-  Map<string, string>
-> => {
+async function getAppliedMigrations(): Promise<Map<string, string>> {
   const result = await pool.query<AppliedMigration>(`
     SELECT migration_name, checksum
     FROM schema_migrations
   `);
 
-  return new Map(
-    result.rows.map((row) => [
-      row.migration_name,
-      row.checksum,
-    ]),
-  );
-};
+  return new Map(result.rows.map((row) => [row.migration_name, row.checksum]));
+}
 
-
-const runMigration = async (
-  migration: Migration,
-): Promise<void> => {
+async function applyMigration(migration: Migration): Promise<void> {
   const client = await pool.connect();
   let destroyClient = false;
 
@@ -101,18 +85,11 @@ const runMigration = async (
       const applied = existing.rows[0];
 
       if (applied.checksum !== migration.checksum) {
-        throw new Error(
-          `Migration checksum mismatch: ${migration.name}`,
-        );
+        throw new Error(`Migration checksum mismatch: ${migration.name}`);
       }
 
       await client.query('COMMIT');
-
-      logger.info(
-        { migration: migration.name },
-        'Migration already applied',
-      );
-
+      logger.info({ migration: migration.name }, 'Migration already applied');
       return;
     }
 
@@ -120,75 +97,55 @@ const runMigration = async (
 
     await client.query(
       `
-        INSERT INTO schema_migrations (
-          migration_name,
-          checksum
-        )
+        INSERT INTO schema_migrations (migration_name, checksum)
         VALUES ($1, $2)
       `,
       [migration.name, migration.checksum],
     );
 
     await client.query('COMMIT');
-
-    logger.info(
-      { migration: migration.name },
-      'Migration applied successfully',
-    );
+    logger.info({ migration: migration.name }, 'Migration applied successfully');
   } catch (error) {
     try {
       await client.query('ROLLBACK');
     } catch (rollbackError) {
       destroyClient = true;
-
-      logger.error(
-        { err: rollbackError },
-        'Migration rollback failed',
-      );
+      logger.error({ err: rollbackError }, 'Migration rollback failed');
     }
 
     throw error;
   } finally {
     client.release(destroyClient);
   }
-};
+}
 
-
-const runMigrations = async (): Promise<void> => {
+async function runMigrations(): Promise<void> {
   try {
-    await createMigrationTable();
+    await createMigrationsTable();
 
     const migrations = await loadMigrations();
     const appliedMigrations = await getAppliedMigrations();
 
     for (const migration of migrations) {
-      const appliedChecksum = appliedMigrations.get(
-        migration.name,
-      );
+      const appliedChecksum = appliedMigrations.get(migration.name);
 
       if (appliedChecksum) {
         if (appliedChecksum !== migration.checksum) {
-          throw new Error(
-            `Migration checksum mismatch: ${migration.name}`,
-          );
+          throw new Error(`Migration checksum mismatch: ${migration.name}`);
         }
 
-        logger.info(
-          { migration: migration.name },
-          'Skipping already applied migration',
-        );
-
+        logger.info({ migration: migration.name }, 'Skipping already applied migration');
         continue;
       }
 
-      await runMigration(migration);
+      await applyMigration(migration);
     }
 
     logger.info('All database migrations completed');
   } finally {
     await pool.end();
   }
-};
+}
 
 runMigrations().catch((error: unknown) => {
   logger.error({ err: error }, 'Database migration failed');
