@@ -6,7 +6,7 @@ import { config } from './config/env.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { notFoundHandler } from './middleware/not-found.js';
 import { requestLogger } from './middleware/request-logger.js';
-import { authRouter } from './modules/auth/auth.routes.js';
+import { authRouter } from './modules/auth/index.js';
 import { healthRouter } from './modules/health/health.routes.js';
 
 const API_BASE_URL = `${config.BASE_URL}/${config.API_VERSION}`;
@@ -25,7 +25,12 @@ app.disable('x-powered-by');
 app.use(requestLogger);
 app.use(helmet());
 app.use(cors(CORS_OPTIONS));
+
+// Parse json bodies
 app.use(express.json({ limit: '10kb' }));
+
+// parse HTML bodies
+app.use(express.urlencoded({ extended: true }));
 
 app.use(`${API_BASE_URL}/health`, healthRouter);
 app.use(`${API_BASE_URL}/auth`, authRouter);

@@ -3,7 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 
 import { pool } from '../../src/database/index.js';
-import { registerUser } from '../../src/modules/auth/auth.service.js';
+import { AuthRepository } from '../../src/modules/auth/auth.repository.js';
+import { AuthService } from '../../src/modules/auth/auth.service.js';
+
+const authService = new AuthService(new AuthRepository());
 
 const TEST_EMAIL_PREFIX = 'rollback-test-';
 const TEST_EMAIL_PATTERN = `${TEST_EMAIL_PREFIX}%`;
@@ -78,7 +81,7 @@ test('rolls back user creation when wallet creation fails', async () => {
   const email = `${TEST_EMAIL_PREFIX}${randomUUID()}@example.com`;
 
   await assert.rejects(
-    registerUser({
+    authService.register({
       email,
       password: 'StrongTestPassword123!',
     }),

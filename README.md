@@ -43,21 +43,23 @@ The API is served at `http://localhost:3000/api/v1` by default.
 
 ## Scripts
 
-| Script                 | Purpose                                           |
-| ---------------------- | ------------------------------------------------- |
-| `npm run dev`          | Start the API with hot reload                     |
-| `npm run build`        | Compile `src/` to `dist/`                         |
-| `npm start`            | Run the compiled build                            |
-| `npm run typecheck`    | Type-check `src/`, `tests/`, and `scripts/`       |
-| `npm run lint`         | Lint the whole repo                               |
-| `npm run lint:fix`     | Lint and apply safe fixes                         |
-| `npm run format`       | Format the whole repo with Prettier               |
-| `npm run format:check` | Verify formatting without changing files          |
-| `npm run check`        | Format check + lint + typecheck (use before push) |
-| `npm test`             | Run integration tests against `TEST_DATABASE_URL` |
-| `npm run db:migrate`   | Apply pending SQL migrations                      |
+| Script                    | Purpose                                           |
+| ------------------------- | ------------------------------------------------- |
+| `npm run dev`             | Start the API with hot reload                     |
+| `npm run build`           | Compile `src/` to `dist/`                         |
+| `npm start`               | Run the compiled build                            |
+| `npm run typecheck`       | Type-check `src/`, `tests/`, and `scripts/`       |
+| `npm run lint`            | Lint the whole repo                               |
+| `npm run lint:fix`        | Lint and apply safe fixes                         |
+| `npm run format`          | Format the whole repo with Prettier               |
+| `npm run format:check`    | Verify formatting without changing files          |
+| `npm run check`           | Format check + lint + typecheck (use before push) |
+| `npm test`                | Run tests against `TEST_DATABASE_URL`             |
+| `npm run db:migrate`      | Apply pending SQL migrations (main database)      |
+| `npm run db:migrate:test` | Apply pending SQL migrations (test database)      |
 
-`npm test` sets `NODE_ENV=test`, so the pool connects to `TEST_DATABASE_URL`.
+`npm test` sets `NODE_ENV=test`, so the pool connects to `TEST_DATABASE_URL`. That database
+starts empty, so run `npm run db:migrate:test` once before the first `npm test`.
 
 ## Project structure
 
@@ -67,6 +69,7 @@ The API is served at `http://localhost:3000/api/v1` by default.
 ├── scripts/
 │   └── migrate.ts              # Migration runner (safe to re-run)
 ├── tests/
+│   ├── unit/                   # Tests that need no database
 │   └── integration/            # Tests that need a real PostgreSQL database
 ├── docker/
 │   └── postgres/init/          # One-time test database creation
@@ -86,33 +89,49 @@ The API is served at `http://localhost:3000/api/v1` by default.
     ├── errors/
     │   └── index.ts            # AppError taxonomy (status code lives here)
     ├── middleware/
+    │   ├── authenticate.ts     # Bearer-token verification for protected routes
     │   ├── error-handler.ts    # One response envelope for every failure
     │   ├── not-found.ts        # Unknown route → 404 error
     │   ├── request-logger.ts   # Request logs + correlation IDs
     │   └── validate.ts         # Zod body validation middleware
+    ├── shared/
+    │   ├── base.controller.ts  # Response envelope helpers for controllers
+    │   ├── base.route.ts       # Router base class (deferred route binding)
+    │   ├── field-errors.ts     # ZodError → error-envelope field errors
+    │   └── token.ts            # JWT issue/verify
     ├── modules/
-    │   ├── auth/               # Routes → controller → service → database
+    │   ├── auth/               # Routes → controller → service → repository
+    │   │   ├── index.ts        # Composition root: wires the dependency graph
     │   │   ├── auth.routes.ts
     │   │   ├── auth.controller.ts
-    │   │   ├── auth.schema.ts
+    │   │   ├── auth.base.controller.ts
     │   │   ├── auth.service.ts
-    │   │   └── auth.token.ts
+    │   │   ├── auth.repository.ts
+    │   │   ├── auth.schema.ts
+    │   │   └── auth.types.ts
     │   └── health/
     │       └── health.routes.ts
     └── types/
-        └── api.ts              # Success/error response envelopes
+        ├── api.ts              # Success/error response envelopes
+        └── express.d.ts        # Request.user augmentation
 ```
 
 ### How a request flows
 
 1. **Middleware** (`requestLogger`, `helmet`, `cors`, JSON parsing) runs.
 2. **Route** selects a module and runs `validateBody` when there is input.
-3. **Controller** stays thin: it calls one service function and shapes the response.
-4. **Service** owns business rules and database access.
-5. **Database layer** provides pooled queries and transactions.
-6. **Error handler** turns any thrown error into the standard error envelope.
+3. **Controller** stays thin: it calls one service method and shapes the response.
+4. **Service** owns business rules; it throws domain errors instead of formatting them.
+5. **Repository** owns the module's SQL and receives an explicit client for writes.
+6. **Database layer** provides pooled queries and transactions.
+7. **Error handler** turns any thrown error into the standard error envelope.
 
-This keeps HTTP concerns out of services and SQL out of controllers.
+This keeps HTTP concerns out of services, business rules out of repositories, and SQL out of
+controllers.
+
+Each module exposes one composition root (`modules/auth/index.ts`) that builds its own
+dependency graph, so wiring order lives in a single place and any class can be replaced by a
+test double without touching its neighbours.
 
 ## API
 
@@ -181,7 +200,10 @@ Base path: `{BASE_URL}/{API_VERSION}` (default `/api/v1`).
 
 - **Named exports** everywhere; default exports are avoided.
 - **kebab-case** file names, one responsibility per file.
-- **Layering**: `routes → controller → service → database`; controllers do not run SQL.
+- **Layering**: `routes → controller → service → repository → database`; controllers do not run
+  SQL and services do not write it.
+- **Dependency injection**: modules wire their own graph in `modules/<name>/index.ts`; classes
+  receive collaborators through the constructor.
 - **Validation at the edge** with Zod middleware; services trust their input types.
 - **Errors are thrown, not formatted** in services; the error handler formats them.
 - **Async controllers** rely on Express 5 forwarding rejected promises to the error handler.

@@ -1,38 +1,63 @@
 import type { Request, Response } from 'express';
 
+import { BaseController } from '../../shared/base.controller.js';
 import type { ApiSuccessResponse } from '../../types/api.js';
-import type { LoginInput, RegisterInput } from './auth.schema.js';
-import { loginUser, registerUser, type LoginResult, type RegisterResult } from './auth.service.js';
 
-type RegisterRequest = Request<Record<string, string>, unknown, RegisterInput>;
-type LoginRequest = Request<Record<string, string>, unknown, LoginInput>;
+import type { IAuthService } from './auth.service.js';
+import type { LoginDto, LoginResponseDto, ProfileResponseDto, RegisterDto, RegisterResponseDto } from './auth.types.js';
+import { logger } from '../../config/logger.js';
 
-export async function registerController(
-  req: RegisterRequest,
-  res: Response<ApiSuccessResponse<RegisterResult>>,
-): Promise<void> {
-  // req.body is validated and normalized by validateBody(registerSchema).
-  const result = await registerUser(req.body);
+export type RegisterRequest = Request<Record<string, string>, unknown, RegisterDto>;
+export type LoginRequest = Request<Record<string, string>, unknown, LoginDto>;
 
-  res.status(201).json({
-    success: true,
-    statusCode: 201,
-    message: 'User registered successfully',
-    data: result,
-  });
+/**
+ * HTTP surface of the auth module.
+ *
+ * Handlers are arrow-function properties so they keep their `this` binding
+ * when the router passes them around as bare function references.
+ * Rejected promises are forwarded to the global error handler by Express 5,
+ * so there is no try/catch here.
+ */
+export interface IAuthController {
+  register(
+    req: RegisterRequest,
+    res: Response<ApiSuccessResponse<RegisterResponseDto>>,
+  ): Promise<void>;
+
+  login(req: LoginRequest, res: Response<ApiSuccessResponse<LoginResponseDto>>): Promise<void>;
+
+  profile(req: Request, res: Response<ApiSuccessResponse<ProfileResponseDto>>): Promise<void>;
+
 }
 
-export async function loginController(
-  req: LoginRequest,
-  res: Response<ApiSuccessResponse<LoginResult>>,
-): Promise<void> {
-  // req.body is validated and normalized by validateBody(loginSchema).
-  const result = await loginUser(req.body);
+export class AuthController extends BaseController implements IAuthController {
+  constructor(private readonly authService: IAuthService) {
+    super();
+  }
 
-  res.status(200).json({
-    success: true,
-    statusCode: 200,
-    message: 'Login successful',
-    data: result,
-  });
+  public register = async (
+    req: RegisterRequest,
+    res: Response<ApiSuccessResponse<RegisterResponseDto>>,
+  ): Promise<void> => {
+    const result = await this.authService.register(req.body);
+
+    this.sendResponse(res, 201, 'User registered successfully', result);
+  };
+
+  public login = async (
+    req: LoginRequest,
+    res: Response<ApiSuccessResponse<LoginResponseDto>>,
+  ): Promise<void> => {
+    const result = await this.authService.login(req.body);
+
+    this.sendResponse(res, 200, 'Login successful', result);
+  };
+
+  public profile = async (req: Request, res: Response<ApiSuccessResponse<ProfileResponseDto>>): Promise<void> => {
+      const userId = req.user?.id as string
+
+      const result = await this.authService.profile(userId)
+
+      this.sendResponse(res,200,'Account retrive successful',result)
+  }
 }

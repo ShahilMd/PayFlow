@@ -8,7 +8,8 @@ services:
       POSTGRES_PASSWORD: password
       POSTGRES_DB: payflow
     ports:
-      - '5432:5432'
+      # 5434 keeps PayFlow usable alongside other local Postgres instances.
+      - '5434:5432'
     volumes:
       - payflow-postgres-data:/var/lib/postgresql/data
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro

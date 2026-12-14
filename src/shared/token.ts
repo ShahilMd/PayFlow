@@ -1,7 +1,7 @@
 import { jwtVerify, SignJWT } from 'jose';
 
-import { config } from '../../config/env.js';
-import { AuthenticationError } from '../../errors/index.js';
+import { config } from '../config/env.js';
+import { AuthenticationError } from '../errors/index.js';
 
 const JWT_ALGORITHM = 'HS256';
 const JWT_ISSUER = 'payflow-api';

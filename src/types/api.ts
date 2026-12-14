@@ -11,6 +11,21 @@ export interface ApiSuccessResponse<T = undefined> {
   data?: T;
 }
 
+/** Cursor-free page metadata returned alongside list payloads. */
+export interface Pagination {
+  currentPage?: number;
+  totalPages?: number;
+  totalItems?: number;
+  itemsPerPage?: number;
+  hasNext?: boolean;
+  hasPrev?: boolean;
+}
+
+/** Success envelope for endpoints that return a page of items. */
+export interface ApiPaginatedResponse<T> extends ApiSuccessResponse<T> {
+  pagination: Pagination;
+}
+
 /**
  * Every failed response uses this envelope. `errors` is present only for
  * validation failures; `stack` is present only outside production.

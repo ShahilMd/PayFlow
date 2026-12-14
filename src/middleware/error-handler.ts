@@ -3,19 +3,13 @@ import { ZodError } from 'zod';
 
 import { isProduction } from '../config/env.js';
 import { AppError, isHttpErrorLike, ValidationError, type FieldError } from '../errors/index.js';
+import { toFieldErrors } from '../shared/field-errors.js';
 import type { ApiErrorResponse } from '../types/api.js';
 
 interface NormalizedError {
   statusCode: number;
   message: string;
   errors?: FieldError[];
-}
-
-function toFieldErrors(error: ZodError): FieldError[] {
-  return error.issues.map((issue) => ({
-    field: issue.path.join('.') || 'body',
-    message: issue.message,
-  }));
 }
 
 function normalizeError(error: unknown): NormalizedError {

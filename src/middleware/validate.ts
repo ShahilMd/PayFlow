@@ -1,14 +1,8 @@
 import type { NextFunction, Request, Response } from 'express';
-import type { ZodError, ZodType } from 'zod';
+import type { ZodType } from 'zod';
 
-import { ValidationError, type FieldError } from '../errors/index.js';
-
-function toFieldErrors(error: ZodError): FieldError[] {
-  return error.issues.map((issue) => ({
-    field: issue.path.join('.') || 'body',
-    message: issue.message,
-  }));
-}
+import { ValidationError } from '../errors/index.js';
+import { toFieldErrors } from '../shared/field-errors.js';
 
 /**
  * Validates `req.body` with a Zod schema.
