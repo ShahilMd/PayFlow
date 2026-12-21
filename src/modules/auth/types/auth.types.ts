@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-import type { loginSchema, registerSchema } from './auth.schema.js';
+import type { loginSchema, registerSchema } from '../schemas/auth.schema.js';
 
 /** Request bodies accepted by the auth endpoints (inferred from the Zod schemas). */
 export type RegisterDto = z.infer<typeof registerSchema>;
@@ -30,6 +30,6 @@ export interface ProfileResponseDto{
     wallet: {
       id:string,
       currency: string
-    }
+    } | null
   }
 }

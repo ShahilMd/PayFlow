@@ -1,7 +1,7 @@
 import type { NextFunction, Request } from 'express';
 
-import { AuthenticationError } from '../../errors/index.js';
-import { BaseController } from '../../shared/base.controller.js';
+import { AuthenticationError } from '../../../errors/index.js';
+import { BaseController } from '../../../shared/base.controller.js';
 
 /**
  * Auth-specific controller helpers shared by every protected endpoint:

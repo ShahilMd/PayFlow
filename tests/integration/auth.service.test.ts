@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 
 import { pool } from '../../src/database/index.js';
-import { AuthRepository } from '../../src/modules/auth/auth.repository.js';
-import { AuthService } from '../../src/modules/auth/auth.service.js';
+import { AuthRepository } from '../../src/modules/auth/repositories/auth.repository.js';
+import { AuthService } from '../../src/modules/auth/services/auth.service.js';
 
 const authService = new AuthService(new AuthRepository());
 

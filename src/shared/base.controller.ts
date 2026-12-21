@@ -1,4 +1,4 @@
-import type { Response } from 'express';
+import type { NextFunction, Response } from 'express';
 
 import type { ApiPaginatedResponse, ApiSuccessResponse } from '../types/api.js';
 
@@ -10,6 +10,11 @@ import type { ApiPaginatedResponse, ApiSuccessResponse } from '../types/api.js';
  * thrown by services and rendered by the global error handler.
  */
 export abstract class BaseController {
+
+  protected handleError(error: unknown, next: NextFunction): void {
+      next(error);
+  }
+  
   /** Sends the standard success envelope. */
   protected sendResponse<T>(
     res: Response<ApiSuccessResponse<T>>,

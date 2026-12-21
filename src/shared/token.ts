@@ -30,18 +30,18 @@ export async function verifyAccessToken(token: string): Promise<AccessTokenPaylo
       algorithms: [JWT_ALGORITHM],
       issuer: JWT_ISSUER,
       audience: JWT_AUDIENCE,
+      requiredClaims: ['sub', 'iat', 'exp'],
     });
 
-    if (typeof payload.sub !== 'string') {
+    if (
+      typeof payload.sub !== 'string' ||
+       payload.sub.trim().length === 0
+    ) {
       throw new AuthenticationError('Invalid access token subject');
     }
 
     return { userId: payload.sub };
-  } catch (error) {
-    if (error instanceof AuthenticationError) {
-      throw error;
-    }
-
+  } catch {
     throw new AuthenticationError('Invalid or expired access token');
   }
 }

@@ -1,16 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import argon2, { type HashOptions } from 'argon2';
 
-import { config } from '../../config/env.js';
-import { isUniqueViolation, withTransaction } from '../../database/index.js';
-import { EmailAlreadyRegisteredError, InvalidCredentialsError, NotFoundError } from '../../errors/index.js';
-import { generateAccessToken } from '../../shared/token.js';
+import { config } from '../../../config/env.js';
+import { withTransaction } from '../../../database/index.js';
+import { EmailAlreadyRegisteredError, InvalidCredentialsError, NotFoundError } from '../../../errors/index.js';
+import { generateAccessToken } from '../../../shared/token.js';
 
-import type { IAuthRepository } from './auth.repository.js';
-import type { LoginDto, LoginResponseDto, ProfileResponseDto, RegisterDto, RegisterResponseDto } from './auth.types.js';
+import type { IAuthRepository } from '../repositories/auth.repository.js';
+import type { LoginDto, LoginResponseDto, ProfileResponseDto, RegisterDto, RegisterResponseDto } from '../types/auth.types.js';
+import { isUniqueViolation } from '../../../errors/errors.js';
 
 const DEFAULT_CURRENCY = 'INR';
 const ARGON2_OPTIONS: HashOptions = { type: argon2.argon2id };
+
+// Generated once when this module is loaded, reused for every login.
+const DUMMY_PASSWORD_HASH = await argon2.hash('dummy_data_hash', ARGON2_OPTIONS);
 
 export interface IAuthService {
   register(data: RegisterDto): Promise<RegisterResponseDto>;
@@ -64,13 +68,12 @@ export class AuthService implements IAuthService {
   public async login(data: LoginDto): Promise<LoginResponseDto> {
     const user = await this.authRepository.findUserByEmail(data.email);
 
-    if (!user) {
-      throw new InvalidCredentialsError();
-    }
+    // this is doing because to prevent timining attack mitigation 
+    // in this attacker can predict by seeing the response time which email is exist in the db so we prevent that by adding a DUMMY_HASH this will try to give the response in almost same time 
+    const hashToVerify = user ? user.passwordHash : DUMMY_PASSWORD_HASH;
+    const passwordMatches = await argon2.verify(hashToVerify, data.password)
 
-    const passwordMatches = await argon2.verify(user.passwordHash, data.password);
-
-    if (!passwordMatches) {
+    if ( !user || !passwordMatches) {
       throw new InvalidCredentialsError();
     }
 

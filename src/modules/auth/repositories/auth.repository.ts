@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 
-import { query } from '../../database/index.js';
+import { query } from '../../../database/index.js';
 
 /** A user as the auth service needs to see it. */
 export interface UserCredentialRecord {

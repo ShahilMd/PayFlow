@@ -11,5 +11,6 @@ export function isPostgresError(error: unknown): error is PostgresError {
 
 /** True when the error is caused by a duplicate value in a UNIQUE constraint. */
 export function isUniqueViolation(error: unknown): boolean {
-  return isPostgresError(error) && error.code === UNIQUE_VIOLATION_CODE;
+  return isPostgresError(error) && error.code  === UNIQUE_VIOLATION_CODE && error.constraint === "users_email_key";
 }
+
