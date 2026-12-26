@@ -55,6 +55,16 @@ export interface SessionWithUserRecord {
   revoked_at: Date | null;
 }
 
+export interface AuthSessionRecord {
+  id: string;
+  user_id: string;
+  created_at: Date;
+  last_used_at: Date;
+  expires_at: Date;
+  user_agent: string | null;
+  ip_address: string | null;
+}
+
 /**
  * Persistence contract for the auth module.
  *
@@ -75,7 +85,8 @@ export interface IAuthRepository {
     client: PoolClient,
     sessionId: string,
   ): Promise<SessionWithUserRecord | null>;
-  revokeSession(client: PoolClient, sessionId: string): Promise<void>;
+  findActiveSessionsByUserId(userId: string): Promise<AuthSessionRecord[]>;
+  revokeSession(client: PoolClient, sessionId: string, userId?: string): Promise<void>;
   markRefreshTokenUsed(client: PoolClient, tokenId: string): Promise<void>;
   insertRefreshToken(client: PoolClient, token: NewRefreshToken): Promise<void>;
   updateSessionLastUsed(client: PoolClient, sessionId: string): Promise<void>;
@@ -222,25 +233,61 @@ export class AuthRepository implements IAuthRepository {
     return result.rows[0] ?? null;
   }
 
-  public async revokeSession(client: PoolClient, sessionId: string): Promise<void> {
+  public async findActiveSessionsByUserId(userId: string): Promise<AuthSessionRecord[]> {
+    const result = await query<AuthSessionRecord>(
+      `
+        SELECT
+          id,
+          user_id,
+          created_at,
+          last_used_at,
+          expires_at,
+          user_agent,
+          ip_address
+        FROM auth_sessions
+        WHERE user_id = $1
+          AND revoked_at IS NULL
+          AND expires_at > CURRENT_TIMESTAMP
+        ORDER BY last_used_at DESC
+      `,
+      [userId],
+    );
+
+    return result.rows;
+  }
+
+  public async revokeSession(
+    client: PoolClient,
+    sessionId: string,
+    userId?: string,
+  ): Promise<void> {
     // Revoke tokens first, then the session, to keep lock order consistent
     // with refresh (token row first, session row afterwards).
     await client.query(
       `
         UPDATE refresh_tokens
         SET revoked_at = CURRENT_TIMESTAMP
-        WHERE session_id = $1 AND revoked_at IS NULL
+        WHERE session_id = $1
+          AND revoked_at IS NULL
+          AND EXISTS (
+            SELECT 1
+            FROM auth_sessions
+            WHERE id = $1
+              AND ($2::uuid IS NULL OR user_id = $2::uuid)
+          )
       `,
-      [sessionId],
+      [sessionId, userId ?? null],
     );
 
     await client.query(
       `
         UPDATE auth_sessions
         SET revoked_at = CURRENT_TIMESTAMP
-        WHERE id = $1 AND revoked_at IS NULL
+        WHERE id = $1
+          AND ($2::uuid IS NULL OR user_id = $2::uuid)
+          AND revoked_at IS NULL
       `,
-      [sessionId],
+      [sessionId, userId ?? null],
     );
   }
 

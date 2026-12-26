@@ -57,6 +57,7 @@ The API is served at `http://localhost:3000/api/v1` by default.
 | `npm test`                | Run tests against `TEST_DATABASE_URL`             |
 | `npm run db:migrate`      | Apply pending SQL migrations (main database)      |
 | `npm run db:migrate:test` | Apply pending SQL migrations (test database)      |
+| `npm run docs:generate`   | Generate the OpenAPI spec (`docs/openapi.json`)   |
 
 `npm test` sets `NODE_ENV=test`, so the pool connects to `TEST_DATABASE_URL`. That database
 starts empty, so run `npm run db:migrate:test` once before the first `npm test`.
@@ -65,8 +66,11 @@ starts empty, so run `npm run db:migrate:test` once before the first `npm test`.
 
 ```text
 .
+├── docs/
+│   └── openapi.json            # Generated OpenAPI 3.1 spec
 ├── migrations/                 # Ordered, checksummed SQL migrations
 ├── scripts/
+│   ├── generate-openapi.ts     # Writes docs/openapi.json
 │   └── migrate.ts              # Migration runner (safe to re-run)
 ├── tests/
 │   ├── unit/                   # Tests that need no database
@@ -100,6 +104,7 @@ starts empty, so run `npm run db:migrate:test` once before the first `npm test`.
     │   ├── field-errors.ts     # ZodError → error-envelope field errors
     │   └── token.ts            # JWT issue/verify
     ├── modules/
+    │   ├── docs/               # Scalar UI, OpenAPI spec builder, route docs
     │   ├── auth/               # Routes → controller → service → repository
     │   │   ├── index.ts        # Composition root: wires the dependency graph
     │   │   ├── auth.routes.ts
@@ -136,6 +141,11 @@ test double without touching its neighbours.
 ## API
 
 Base path: `{BASE_URL}/{API_VERSION}` (default `/api/v1`).
+
+Interactive API documentation (Scalar): `GET /api/v1/docs`
+
+OpenAPI spec: `GET /api/v1/docs/openapi.json`, or generate the checked-in file with
+`npm run docs:generate` (`docs/openapi.json`).
 
 | Method | Path             | Body                      | Description                         |
 | ------ | ---------------- | ------------------------- | ----------------------------------- |

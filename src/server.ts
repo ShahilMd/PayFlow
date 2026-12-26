@@ -4,8 +4,11 @@ import { app } from './app.js';
 import { config } from './config/env.js';
 import { logger } from './config/logger.js';
 import { closeDatabasePool, verifyDatabaseConnection } from './database/index.js';
+import { DOCS_BASE_PATH } from './modules/docs/docs.routes.js';
 
 let isShuttingDown = false;
+
+const DOC_URL = `${config.SERVER_URL}${config.PORT}${DOCS_BASE_PATH}`;
 
 function listen(server: Server, port: number): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -97,6 +100,7 @@ async function start(): Promise<void> {
       port: config.PORT,
       environment: config.NODE_ENV,
       baseUrl: `${config.BASE_URL}/${config.API_VERSION}`,
+      docUrl: DOC_URL
     },
     'PayFlow API is listening',
   );

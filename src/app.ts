@@ -7,6 +7,7 @@ import { errorHandler } from './middleware/error-handler.js';
 import { notFoundHandler } from './middleware/not-found.js';
 import { requestLogger } from './middleware/request-logger.js';
 import { authRouter } from './modules/auth/index.js';
+import { DOCS_BASE_PATH, docsRouter } from './modules/docs/index.js';
 import { healthRouter } from './modules/health/health.routes.js';
 
 const API_BASE_URL = `${config.BASE_URL}/${config.API_VERSION}`;
@@ -34,6 +35,7 @@ app.use(express.urlencoded({ extended: true }));
 
 app.use(`${API_BASE_URL}/health`, healthRouter);
 app.use(`${API_BASE_URL}/auth`, authRouter);
+app.use(DOCS_BASE_PATH, docsRouter);
 
 // Order matters: unmatched routes become 404s, then all errors are normalized.
 app.use(notFoundHandler);

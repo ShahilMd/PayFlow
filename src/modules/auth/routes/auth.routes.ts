@@ -39,5 +39,6 @@ export class AuthRoute extends BaseRoute {
     );
     this.router.post('/logout', authenticate, this.authLimiter(2), this.authController.logout);
     this.router.get('/me', authenticate, this.authLimiter(2), this.authController.profile);
+    this.router.get('/session', authenticate, this.authLimiter(2), this.authController.session);
   }
 }

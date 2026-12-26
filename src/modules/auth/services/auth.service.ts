@@ -19,6 +19,7 @@ import {
 
 import type { IAuthRepository } from '../repositories/auth.repository.js';
 import type {
+  AuthSessionResponseDto,
   LoginContext,
   LoginDto,
   LoginResponseDto,
@@ -39,7 +40,8 @@ export interface IAuthService {
   login(data: LoginDto, context?: LoginContext): Promise<LoginResponseDto>;
   profile(userId: string): Promise<ProfileResponseDto>;
   refresh(refreshToken: string): Promise<RefreshResponseDto>;
-  logout(sessionId: string): Promise<void>;
+  session(userId: string): Promise<AuthSessionResponseDto>;
+  logout(sessionId: string, userId: string): Promise<void>;
 }
 
 /**
@@ -217,9 +219,25 @@ export class AuthService implements IAuthService {
     };
   }
 
-  public async logout(sessionId: string): Promise<void> {
+  public async session(userId: string): Promise<AuthSessionResponseDto> {
+    const activeSessions = await this.authRepository.findActiveSessionsByUserId(userId);
+
+    return {
+      total: activeSessions.length,
+      sessions: activeSessions.map((session) => ({
+        id: session.id,
+        createdAt: session.created_at.toISOString(),
+        lastUsedAt: session.last_used_at.toISOString(),
+        expiresAt: session.expires_at.toISOString(),
+        userAgent: session.user_agent,
+        ipAddress: session.ip_address,
+      })),
+    };
+  }
+
+  public async logout(sessionId: string, userId: string): Promise<void> {
     await withTransaction(async (client) => {
-      await this.authRepository.revokeSession(client, sessionId);
+      await this.authRepository.revokeSession(client, sessionId, userId);
     });
   }
 }

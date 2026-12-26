@@ -48,3 +48,17 @@ export interface RefreshResponseDto {
   tokenType: 'Bearer';
   expiresIn: string;
 }
+
+export interface AuthSessionDto {
+  id: string;
+  createdAt: string;
+  lastUsedAt: string;
+  expiresAt: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+}
+
+export interface AuthSessionResponseDto {
+  total: number;
+  sessions: AuthSessionDto[];
+}

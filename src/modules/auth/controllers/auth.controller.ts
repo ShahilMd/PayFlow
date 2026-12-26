@@ -6,6 +6,7 @@ import type { ApiSuccessResponse } from '../../../types/api.js';
 
 import type { IAuthService } from '../services/auth.service.js';
 import type {
+  AuthSessionResponseDto,
   LoginDto,
   LoginResponseDto,
   ProfileResponseDto,
@@ -53,6 +54,12 @@ export interface IAuthController {
   refresh(
     req: RefreshRequest,
     res: Response<ApiSuccessResponse<RefreshResponseDto>>,
+    next: NextFunction,
+  ): Promise<void>;
+
+  session(
+    req: Request,
+    res: Response<ApiSuccessResponse<AuthSessionResponseDto>>,
     next: NextFunction,
   ): Promise<void>;
 
@@ -129,6 +136,26 @@ export class AuthController extends BaseController implements IAuthController {
     }
   };
 
+  public session = async (
+    req: Request,
+    res: Response<ApiSuccessResponse<AuthSessionResponseDto>>,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const userId = req.user?.id;
+
+      if (!userId) {
+        throw new AuthenticationError('Authentication required');
+      }
+
+      const result = await this.authService.session(userId);
+
+      this.sendResponse(res, 200, 'Active sessions retrieved successfully', result);
+    } catch (error) {
+      this.handleError(error, next);
+    }
+  };
+
   public logout = async (
     req: Request,
     res: Response<ApiSuccessResponse>,
@@ -136,12 +163,17 @@ export class AuthController extends BaseController implements IAuthController {
   ): Promise<void> => {
     try {
       const sessionId = req.user?.sessionId;
+      const userId = req.user?.id;
 
       if (!sessionId) {
         throw new AuthenticationError('Authentication required');
       }
 
-      await this.authService.logout(sessionId);
+      if (!userId) {
+        throw new AuthenticationError('Authentication required');
+      }
+
+      await this.authService.logout(sessionId, userId);
 
       this.sendResponse(res, 200, 'Logged out successfully');
     } catch (error) {

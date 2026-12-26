@@ -21,7 +21,8 @@
     "check": "npm run format:check && npm run lint && npm run typecheck",
     "test": "NODE_ENV=test tsx --test \"tests/**/*.test.ts\"",
     "db:migrate": "tsx scripts/migrate.ts",
-    "db:migrate:test": "NODE_ENV=test tsx scripts/migrate.ts"
+    "db:migrate:test": "NODE_ENV=test tsx scripts/migrate.ts",
+    "docs:generate": "tsx scripts/generate-openapi.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -40,6 +41,7 @@
     "typescript-eslint": "^8.74.0"
   },
   "dependencies": {
+    "@scalar/express-api-reference": "^0.8.48",
     "argon2": "^0.45.2",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",

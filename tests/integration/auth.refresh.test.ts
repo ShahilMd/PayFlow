@@ -248,7 +248,7 @@ test('logout revokes the session and all its refresh tokens', async () => {
 
   assert.equal(await authRepository.isSessionActive(sessionId, loginResult.user.id), true);
 
-  await authService.logout(sessionId);
+  await authService.logout(sessionId, loginResult.user.id);
 
   assert.equal(await authRepository.isSessionActive(sessionId, loginResult.user.id), false);
 
@@ -278,6 +278,39 @@ test('logout revokes the session and all its refresh tokens', async () => {
   await assert.rejects(
     authService.refresh(loginResult.refreshToken),
     (error: unknown) => error instanceof AuthorizationError,
+  );
+});
+
+test('session lists active sessions and excludes logged-out ones', async () => {
+  const email = await createUser();
+  const firstLogin = await login(email);
+  const secondLogin = await login(email);
+
+  const activeSessions = await authService.session(firstLogin.user.id);
+
+  assert.equal(activeSessions.total, 2);
+  assert.equal(activeSessions.sessions.length, 2);
+  assert.deepEqual(
+    new Set(activeSessions.sessions.map((item) => item.id)),
+    new Set(
+      await Promise.all([
+        verifyAccessToken(firstLogin.accessToken).then((payload) => payload.sessionId),
+        verifyAccessToken(secondLogin.accessToken).then((payload) => payload.sessionId),
+      ]),
+    ),
+  );
+  assert.ok(activeSessions.sessions.every((item) => item.userAgent === 'refresh-test-agent'));
+
+  const firstPayload = await verifyAccessToken(firstLogin.accessToken);
+  await authService.logout(firstPayload.sessionId, firstLogin.user.id);
+
+  const remainingSessions = await authService.session(firstLogin.user.id);
+
+  assert.equal(remainingSessions.total, 1);
+  assert.equal(remainingSessions.sessions.length, 1);
+  assert.equal(
+    remainingSessions.sessions[0]?.id,
+    (await verifyAccessToken(secondLogin.accessToken)).sessionId,
   );
 });
 

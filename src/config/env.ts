@@ -15,6 +15,7 @@ const envSchema = z.object({
 
   API_VERSION: z.string().min(1).default('v1'),
   BASE_URL: z.string().min(1).default('/api'),
+  SERVER_URL: z.string().min(1).default('http://localhost:'),
 
   CORS_ORIGIN: z
     .string()
