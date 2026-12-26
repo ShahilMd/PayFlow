@@ -12,46 +12,45 @@ export class LeakyBucketLimiter {
   ) {}
 
   consume(
-      key: string,
-      cost = 1
-    ): {
-      allowed: boolean;
-      remainingSpace: number;
-      retryAfterSec: number;
-    } {
-
-    const now = Date.now()
+    key: string,
+    cost = 1,
+  ): {
+    allowed: boolean;
+    remainingSpace: number;
+    retryAfterSec: number;
+  } {
+    const now = Date.now();
     const bucket = this.buckets.get(key) ?? {
       water: 0,
-      lastLeakMs: now
-    }
+      lastLeakMs: now,
+    };
 
     const elapsedSec = (now - bucket.lastLeakMs) / 1000;
-    const leaked = elapsedSec * this.leakRatePerSec
+    const leaked = elapsedSec * this.leakRatePerSec;
 
-    bucket.water = Math.max(0, bucket.water - leaked)
+    bucket.water = Math.max(0, bucket.water - leaked);
     bucket.lastLeakMs = now;
 
     if (bucket.water + cost <= this.capacity) {
-      bucket.water += cost
-      this.buckets.set(key, bucket) 
+      bucket.water += cost;
+      this.buckets.set(key, bucket);
 
       return {
         allowed: true,
         remainingSpace: Math.floor(this.capacity - bucket.water),
-        retryAfterSec: 0
-      }
+        retryAfterSec: 0,
+      };
     }
 
-    const overflow = bucket.water + cost  - this.capacity
-    const retryAfterSec = Math.ceil(overflow / this.leakRatePerSec)
+    const overflow = bucket.water + cost - this.capacity;
+    const retryAfterSec = Math.ceil(overflow / this.leakRatePerSec);
 
-    this.buckets.set(key, bucket)
-    
+    this.buckets.set(key, bucket);
+
     return {
-    allowed: false,
-    remainingSpace: 0,
-    retryAfterSec,
-}
+      allowed: false,
+      remainingSpace: 0,
+      retryAfterSec,
+    };
   }
 }

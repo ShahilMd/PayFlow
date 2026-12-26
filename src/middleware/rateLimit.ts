@@ -59,7 +59,7 @@ export function leakyBucketRateLimitMiddleware({
         });
         return;
       }
-      next()
+      next();
     };
   };
 }

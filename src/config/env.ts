@@ -26,7 +26,14 @@ const envSchema = z.object({
   TEST_DATABASE_URL: z.string().min(1, 'TEST_DATABASE_URL is required'),
 
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
-  JWT_ACCESS_TOKEN_TTL: z.string().min(1).default('15m'),
+  JWT_ACCESS_TOKEN_TTL: z
+    .string()
+    .regex(/^\d+[smhdw]$/, 'JWT_ACCESS_TOKEN_TTL must look like 15m, 24h or 30d')
+    .default('15m'),
+  JWT_REFRESH_TOKEN_TTL: z
+    .string()
+    .regex(/^\d+[smhdw]$/, 'JWT_REFRESH_TOKEN_TTL must look like 15m, 24h or 30d')
+    .default('30d'),
 });
 
 const result = envSchema.safeParse(process.env);

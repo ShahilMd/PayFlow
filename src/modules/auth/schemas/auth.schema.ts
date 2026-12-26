@@ -26,3 +26,11 @@ export const loginSchema = z.object({
     .min(1, 'Password is required')
     .max(PASSWORD_MAX_LENGTH, `Password must be at most ${PASSWORD_MAX_LENGTH} characters`),
 });
+
+export const refreshSchema = z.object({
+  refreshToken: z
+    .string()
+    .trim()
+    .min(1, 'Refresh token is required')
+    .max(512, 'Refresh token is too long'),
+});
